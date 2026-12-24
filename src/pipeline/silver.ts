@@ -160,9 +160,14 @@ export function removeDuplicates<T extends { record: number; payment_id: string 
   return { kept: [...first.values()], removed };
 }
 
+/** Rounds halves away from zero, as databases do. */
+function toEuroCents(amount: number, rate: number): number {
+  return Math.sign(amount) * Math.round((Math.abs(amount) * rate) / 10_000);
+}
+
 export function convert(records: readonly CheckedRecord[]): SilverRecord[] {
   return records.map((item) => {
     const rate = RATES[item.currency];
-    return { ...item, rate, amount_eur: Math.round((item.amount * rate) / 10_000) };
+    return { ...item, rate, amount_eur: toEuroCents(item.amount, rate) };
   });
 }

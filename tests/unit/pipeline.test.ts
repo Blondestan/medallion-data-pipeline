@@ -6,7 +6,7 @@ import { findOddCost } from '../../src/pipeline/gold';
 import { decimal, euros } from '../../src/pipeline/money';
 import { countedIn, runPipeline } from '../../src/pipeline/run';
 import { RATES, SCENARIOS, type ScenarioName } from '../../src/pipeline/scenarios';
-import { checkQuality, editDistance, parse, readAmount, readDate, removeDuplicates, standardise } from '../../src/pipeline/silver';
+import { checkQuality, convert, editDistance, parse, readAmount, readDate, removeDuplicates, standardise } from '../../src/pipeline/silver';
 import { compareRow } from '../../src/pipeline/table';
 import { coinSpots } from '../../src/world/coins';
 
@@ -149,6 +149,11 @@ describe('silver', () => {
   it('repairs a name, a category and a currency', () => {
     const [fixed] = standardise([{ ...typed, merchant: '  godlen   MILL ', currency: ' £' }], SCENARIOS.bakery.merchants);
     expect(fixed).toMatchObject({ merchant: 'Golden Mill', category: 'Ingredients', currency: 'GBP' });
+  });
+
+  it('rounds halves away from zero, like the SQL', () => {
+    const payment = { ...typed, amount: -9850, currency: 'GBP' as const };
+    expect(convert([payment, { ...payment, amount: 9850 }]).map(({ amount_eur }) => amount_eur)).toEqual([-11328, 11328]);
   });
 
   it('leaves an unknown merchant alone', () => {
