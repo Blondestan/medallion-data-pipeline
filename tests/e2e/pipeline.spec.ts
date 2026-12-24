@@ -112,6 +112,25 @@ test('works with the keyboard alone', async ({ page }) => {
   await expect(title(page)).toHaveText('Copy every line, change nothing');
 });
 
+test('keeps the keyboard focus on the step dots and after Back', async ({ page }) => {
+  await page.goto('/?batch=7');
+  await goOutside(page);
+  await dot(page, 2).focus();
+  await page.keyboard.press('Enter');
+  await expect(dot(page, 2)).toBeFocused();
+  await page.locator('#back').focus();
+  await page.keyboard.press('Enter');
+  await expect(next(page)).toBeFocused();
+});
+
+test('focusing a sign outside the view does not push the landscape away', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?batch=7');
+  await goOutside(page);
+  await page.locator('#signs [data-layer=gold]').focus();
+  expect(await page.locator('.scene').evaluate((scene) => scene.scrollLeft)).toBe(0);
+});
+
 test('Escape and a click beside the scroll go outside', async ({ page }) => {
   await page.goto('/');
   await page.keyboard.press('Escape');

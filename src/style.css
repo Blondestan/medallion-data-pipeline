@@ -80,7 +80,8 @@ canvas {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  /* Unlike hidden, clip also stops the browser from scrolling to a focused sign. */
+  overflow: clip;
   touch-action: manipulation;
 }
 #world {

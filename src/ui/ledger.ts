@@ -3,6 +3,7 @@ import { showConclusions } from './conclusions';
 import { find, make, makeButton } from './dom';
 import { showStep } from './tables';
 import { showTrail } from './trail';
+import { count } from './wording';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -38,10 +39,14 @@ export class Ledger {
     this.numbers.textContent = describeNumbers(step, run.steps[index - 1]);
     this.sql.hidden = step.sql === undefined;
     find('#step-sql code', HTMLElement).textContent = step.sql ?? '';
+    if (index === 0 && document.activeElement === this.back) this.next.focus();
     this.back.disabled = index === 0;
     this.next.textContent = index === last ? 'New data' : 'Next step';
+    // The dots are made again, so the one in use would lose the focus.
+    const hadDot = this.dots.contains(document.activeElement);
     this.showDots(run, index);
     this.showView(run, index);
+    if (hadDot) this.dots.querySelector<HTMLElement>('[aria-current]')?.focus();
   }
 
   follow(run: Run, index: number, record: number): void {
@@ -92,6 +97,7 @@ function describeNumbers(step: Step, before: Step | undefined): string {
   if (!before) return `${step.records.length} lines in ${step.tables.length} files.`;
   if (step.name === 'conclude') return `Based on ${step.records.length} clean payments.`;
   if (step.removed.size === 0) return `All ${step.records.length} records go on.`;
-  const fate = step.name === 'duplicates' ? 'were second copies' : 'set aside';
-  return `${before.records.length} records came in, ${step.records.length} go on, ${step.removed.size} ${fate}.`;
+  const { size } = step.removed;
+  const fate = step.name === 'duplicates' ? count(size, 'was a second copy', 'were second copies') : `${size} set aside`;
+  return `${before.records.length} records came in, ${step.records.length} go on, ${fate}.`;
 }
