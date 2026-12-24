@@ -41,6 +41,9 @@
 :root[data-light='night'] {
   --ground: #232f58;
 }
+:root:is([data-light='twilight'], [data-light='night']) #stage :focus-visible {
+  outline-color: var(--paper);
+}
 
 *,
 *::before,

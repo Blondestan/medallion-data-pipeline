@@ -187,6 +187,18 @@ for (const season of SEASONS) {
   });
 }
 
+test('the focus stays visible on the dark landscape', async ({ page }) => {
+  const outline = async (time: string) => {
+    await page.goto(`/?season=winter&time=${time}`);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#scroll')).toBeHidden();
+    await page.locator('#home').focus();
+    return page.locator('#home').evaluate((link) => getComputedStyle(link).outlineColor);
+  };
+  expect(await outline('12:00')).toBe('rgb(31, 43, 56)');
+  expect(await outline('23:00')).toBe('rgb(248, 244, 234)');
+});
+
 test('the light follows the clock while the page is open', async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 11, 24, 12) });
   await page.goto('/');
