@@ -1,3 +1,4 @@
+import { type Daylight, atTime, daylightAt, lightName } from './daylight';
 import { today } from './pipeline/calendar';
 import { type Run, runPipeline } from './pipeline/run';
 import { type Season, pickNumber } from './season';
@@ -10,6 +11,7 @@ import { coinSpots } from './world/coins';
 import { type SignName, World } from './world/world';
 
 const BATCHES = 1_000_000;
+const CLOCK_MILLISECONDS = 60_000;
 
 export interface Setting {
   season: Season;
@@ -17,6 +19,8 @@ export interface Setting {
   automatic: Season;
   isAutomatic: boolean;
   layout: number;
+  /** A time such as 21:30 to show instead of the clock, or null. */
+  time: string | null;
 }
 
 /** Connects the pipeline, the scroll, the ledger and the 3D world. */
@@ -43,6 +47,8 @@ export class App {
   }
 
   start(search: string): void {
+    this.followClock();
+    window.setInterval(() => this.followClock(), CLOCK_MILLISECONDS);
     // A page that embeds this one has its own way back, and a framed link could not leave the frame.
     find('#home', HTMLAnchorElement).hidden = window.parent !== window;
     this.enterWorld();
@@ -50,10 +56,27 @@ export class App {
     this.scroll.open();
   }
 
+  /** The light of this moment, which the colours of the page then follow. */
+  private followClock(): Daylight {
+    const { season, time } = this.setting;
+    const now = new Date();
+    const light = daylightAt(time ? atTime(now, time) : now, season);
+    document.documentElement.dataset.light = lightName(light);
+    return light;
+  }
+
   private enterWorld(): void {
     const canvas = find('#world', HTMLCanvasElement);
     try {
-      this.world = new World(canvas, this.setting.season, this.setting.layout, this.calm, (spots) => this.signs.hang(spots));
+      const { season, layout } = this.setting;
+      this.world = new World(
+        canvas,
+        season,
+        layout,
+        this.calm,
+        (spots) => this.signs.hang(spots),
+        () => this.followClock(),
+      );
     } catch {
       this.leaveWorld();
       return;

@@ -1,4 +1,5 @@
 import type { Season } from '../season';
+import type { Flies } from './lamps';
 
 export interface Theme {
   sky: string;
@@ -9,6 +10,8 @@ export interface Theme {
   ambient: { above: string; below: string; strength: number };
   /** The ribbons of the medals. */
   ribbon: string;
+  /** Small lights that fly in the dark. */
+  flies?: Flies;
   drift: { color: string; count: number; size: number; fall: number; sway: number };
 }
 
@@ -20,6 +23,7 @@ export const THEMES: Readonly<Record<Season, Theme>> = {
     sun: { color: '#fff1d0', strength: 2.7, from: [-9, 17, 9] },
     ambient: { above: '#e4f3ff', below: '#8fae5a', strength: 1.5 },
     ribbon: '#c93b66',
+    flies: { color: '#dcff7a', count: 60, between: [0.5, 2.6] },
     drift: { color: '#f8c4d6', count: 90, size: 0.2, fall: 0.5, sway: 0.9 },
   },
   summer: {
@@ -29,6 +33,8 @@ export const THEMES: Readonly<Record<Season, Theme>> = {
     sun: { color: '#fff4d6', strength: 3, from: [7, 19, 7] },
     ambient: { above: '#d9f6ff', below: '#4fb5bd', strength: 1.5 },
     ribbon: '#b2362a',
+    // Plankton that shines in the waves.
+    flies: { color: '#6ff0ff', count: 80, between: [0.12, 0.3] },
     drift: { color: '#ffffff', count: 26, size: 0.14, fall: 0.12, sway: 1.5 },
   },
   autumn: {
@@ -38,6 +44,7 @@ export const THEMES: Readonly<Record<Season, Theme>> = {
     sun: { color: '#ffd59a', strength: 2.9, from: [-13, 12, 7] },
     ambient: { above: '#ffe6c2', below: '#8a6a3a', strength: 1.4 },
     ribbon: '#ad4318',
+    flies: { color: '#ffc05a', count: 40, between: [0.5, 2.8] },
     drift: { color: '#d9632a', count: 80, size: 0.24, fall: 0.8, sway: 1.2 },
   },
   winter: {

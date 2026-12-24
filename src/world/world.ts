@@ -10,6 +10,7 @@ import {
   Matrix4,
   Mesh,
   MeshLambertMaterial,
+  type Object3D,
   PCFShadowMap,
   PerspectiveCamera,
   Plane,
@@ -23,13 +24,17 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import type { Daylight } from '../daylight';
 import { LAYERS, type Layer } from '../pipeline/guide';
 import { seededRandom } from '../random';
 import type { Season } from '../season';
 import { Player } from './characters';
 import { type CoinSpot, METALS, PEN, STATION_GAP, STATION_RADIUS, stationX } from './coins';
+import { type Lamp, bakeLamps, halos, swarm } from './lamps';
+import { LANTERNS, NIGHT_PROPS } from './lanterns';
 import layouts from './layouts.json';
-import { Model } from './model';
+import { moodFor } from './lighting';
+import { Model, lampPower, showLamps, solidMaterial } from './model';
 import { type Spot, pushOut, shortestTurn } from './movement';
 import { PROPS, desk, islet, medal, pen } from './props';
 import { THEMES, type Theme } from './themes';
@@ -44,6 +49,10 @@ const MAX_COINS = 256;
 /** Scenery that only sways does not need more frames than this. */
 const IDLE_FRAME_SECONDS = 1 / 24;
 const MEDAL_SPOT = -2.35;
+/** Seconds between two looks at the clock. */
+const CLOCK_STEP = 10;
+/** Coins keep a light of their own in the dark, so that their metal stays easy to tell. */
+const COIN_LIGHT = 0.42;
 
 const OBSTACLES: readonly { centre: Spot; radius: number }[] = [
   ...LAYERS.map((layer) => ({ centre: { x: stationX(layer), z: 0 }, radius: STATION_RADIUS + 0.55 })),
@@ -56,6 +65,13 @@ export interface SignSpot {
   name: SignName;
   x: number;
   y: number;
+}
+
+/** Everything that shows only in the dark. */
+interface Night {
+  parts: Object3D[];
+  shines: PointsMaterial[];
+  animate: ((time: number) => void) | null;
 }
 
 interface Coin {
@@ -76,13 +92,24 @@ export class World {
   private readonly camera = new PerspectiveCamera(18, 1, 1, 120);
   private readonly theme: Theme;
   private readonly player: Player;
-  private readonly water: Mesh | null;
-  private readonly drift: Points | null;
+  private readonly sun = new DirectionalLight();
+  private readonly ambient = new HemisphereLight();
+  private readonly sky = new Color();
+  private readonly fog = new Fog(0, 27, 52);
+  private readonly ground: Mesh;
+  private readonly stations: Model;
+  private readonly scenery: Model;
+  /** What the light of lamps falls on. */
+  private readonly landscape: Object3D[];
+  /** Made when it first gets dark. */
+  private night: Night | null = null;
+  private nextLook = 0;
+  private readonly drift: Points<BufferGeometry, PointsMaterial> | null;
   private readonly target = new Vector3(stationX('raw'), 0, PARKING);
   private readonly raycaster = new Raycaster();
   private readonly coinMesh = new InstancedMesh(
-    new CylinderGeometry(0.21, 0.21, 0.075, 12),
-    new MeshLambertMaterial({ flatShading: true }),
+    coinShape(),
+    showLamps(new MeshLambertMaterial({ flatShading: true })),
     MAX_COINS,
   );
   private coins: Coin[] = [];
@@ -97,24 +124,28 @@ export class World {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    season: Season,
-    layout: number,
+    private readonly season: Season,
+    private readonly layout: number,
     private readonly calm: boolean,
     /** Called whenever the signs have to move on the screen. */
     private readonly onView: (spots: readonly SignSpot[]) => void,
+    /** The light of this moment. */
+    private readonly daylight: () => Daylight,
   ) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.theme = THEMES[season];
 
-    this.scene.background = new Color(this.theme.sky);
-    this.scene.fog = new Fog(this.theme.sky, 27, 52);
+    this.scene.background = this.sky;
+    this.scene.fog = this.fog;
     this.addLights();
 
-    const ground = this.buildGround();
-    this.water = season === 'summer' ? ground : null;
-    this.scene.add(ground, this.buildStations().build(), buildScenery(season, layout).build());
+    this.ground = this.buildGround();
+    this.stations = this.buildStations();
+    this.scenery = buildScenery(season, layout, PROPS);
+    this.landscape = [this.ground, this.stations.build(), this.scenery.build()];
+    this.scene.add(...this.landscape);
 
     this.player = new Player(season);
     this.player.root.position.copy(this.target);
@@ -149,11 +180,8 @@ export class World {
     this.distance = Math.max(4.1 / reach, 3.6 / (reach * this.camera.aspect));
     this.viewLimit = Math.max(0, STATION_GAP * 1.5 + 2.6 - this.distance * reach * this.camera.aspect);
     this.camera.updateProjectionMatrix();
-    const { fog } = this.scene;
-    if (fog instanceof Fog) {
-      fog.near = this.distance + 8;
-      fog.far = this.distance + 34;
-    }
+    this.fog.near = this.distance + 8;
+    this.fog.far = this.distance + 34;
     this.view = this.wantedView();
     this.placeCamera();
     this.isBusy = true;
@@ -205,6 +233,10 @@ export class World {
   }
 
   private frame(time: number): void {
+    if (time >= this.nextLook) {
+      this.nextLook = time + CLOCK_STEP;
+      this.applyLight(this.daylight());
+    }
     const isIdle = !this.isBusy;
     if (isIdle && (this.calm || time - this.lastFrame < IDLE_FRAME_SECONDS)) return;
     const delta = Math.min(time - this.lastFrame, 0.05);
@@ -216,7 +248,8 @@ export class World {
     this.isBusy = hasWalked || hasFlown || hasPanned;
     if (!this.calm) {
       this.cheer = Math.max(0, this.cheer - delta * 0.4);
-      if (this.water) this.animateWater(this.water, time);
+      if (this.isAtSea()) this.animateWater(this.ground, time);
+      this.night?.animate?.(time);
       if (this.drift) this.animateDrift(this.drift, delta, time);
     }
     this.renderer.render(this.scene, this.camera);
@@ -330,15 +363,59 @@ export class World {
   }
 
   private addLights(): void {
-    const { sun, ambient } = this.theme;
-    const light = new DirectionalLight(sun.color, sun.strength);
-    light.position.set(...sun.from);
+    const light = this.sun;
+    light.position.set(...this.theme.sun.from);
     light.castShadow = true;
     light.shadow.mapSize.set(2048, 1024);
     light.shadow.radius = 3;
     light.shadow.normalBias = 0.04;
     Object.assign(light.shadow.camera, { left: -22, right: 22, top: 13, bottom: -11, near: 1, far: 50 });
-    this.scene.add(light, new HemisphereLight(ambient.above, ambient.below, ambient.strength));
+    this.scene.add(light, this.ambient);
+  }
+
+  private applyLight(light: Daylight): void {
+    const mood = moodFor(this.theme, light);
+    this.sky.copy(mood.sky);
+    this.fog.color.copy(mood.sky);
+    this.sun.color.copy(mood.sun);
+    this.sun.intensity = mood.sunPower;
+    this.ambient.color.copy(mood.above);
+    this.ambient.groundColor.copy(mood.below);
+    this.ambient.intensity = mood.ambient;
+    this.drift?.material.color.set(this.theme.drift.color).multiply(mood.shade);
+
+    lampPower.value = light.lamps;
+    this.player.light(light.lamps);
+    if (light.lamps > 0) this.night ??= this.buildNight();
+    this.night?.parts.forEach((part) => (part.visible = light.lamps > 0));
+    this.night?.shines.forEach((shine) => (shine.opacity = light.lamps));
+    this.isBusy = true;
+  }
+
+  /** Lanterns, lights on the scenery and fireflies. Their light is stored in the landscape once. */
+  private buildNight(): Night {
+    const lanterns = new Model();
+    LAYERS.forEach((layer, at) => {
+      for (const side of [-1, 1]) {
+        const place = [stationX(layer) + side * 1.75, 0, -1.85] as const;
+        lanterns.include(LANTERNS[this.season](at + (side + 1) / 2), { at: place });
+      }
+    });
+    const extras = buildScenery(this.season, this.layout, NIGHT_PROPS);
+    const groups: Lamp[][] = [this.stations, this.scenery, lanterns, extras].flatMap(({ lampGroups }) => lampGroups);
+    const added = [lanterns.build(), extras.build()];
+    for (const root of [...this.landscape, ...added]) {
+      root.traverse((item) => {
+        if (item instanceof Mesh && item.material === solidMaterial) bakeLamps(item.geometry, groups);
+      });
+    }
+
+    const glow = halos(groups.flat(), 1.7);
+    const flies = this.theme.flies && !this.calm ? swarm(this.theme.flies, DRIFT_AREA, seededRandom(13)) : null;
+    const points = flies ? [glow, flies.points] : [glow];
+    const parts: Object3D[] = [...added, ...points];
+    this.scene.add(...parts);
+    return { parts, shines: points.map(({ material }) => material), animate: flies?.animate ?? null };
   }
 
   private buildGround(): Mesh {
@@ -362,7 +439,7 @@ export class World {
     geometry.setAttribute('color', new BufferAttribute(colors, 3));
     geometry.computeVertexNormals();
 
-    const ground = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true }));
+    const ground = new Mesh(geometry, solidMaterial);
     ground.receiveShadow = true;
     return ground;
   }
@@ -400,7 +477,7 @@ export class World {
     return stations.include(pen(PEN.half), { at: [PEN.x, 0, PEN.z] });
   }
 
-  private buildDrift(): Points {
+  private buildDrift(): Points<BufferGeometry, PointsMaterial> {
     const { color, count, size } = this.theme.drift;
     const random = seededRandom(11);
     const spots = new Float32Array(count * 3);
@@ -421,11 +498,19 @@ export class World {
   }
 }
 
-function buildScenery(season: Season, layout: number): Model {
+function coinShape(): CylinderGeometry {
+  const shape = new CylinderGeometry(0.21, 0.21, 0.075, 12);
+  const light = new Float32Array(shape.getAttribute('position').count * 3).fill(COIN_LIGHT);
+  shape.setAttribute('lamp', new BufferAttribute(light, 3));
+  return shape;
+}
+
+/** Builds each prop of a layout that the builders know, always with the same random numbers. */
+function buildScenery(season: Season, layout: number, builders: Readonly<Record<string, (random: () => number) => Model>>): Model {
   const scenery = new Model();
   (layouts[season][layout] ?? []).forEach((item, index) => {
     const [kind, x, z, turn, size] = item as [string, number, number, number, number];
-    const build = PROPS[kind];
+    const build = builders[kind];
     if (build) scenery.include(build(seededRandom(index + layout * 100)), { at: [x, 0, z], turn: [0, turn, 0], size });
   });
   return scenery;

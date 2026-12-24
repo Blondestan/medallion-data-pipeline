@@ -13,12 +13,14 @@ A static TypeScript and Three.js demo of the medallion architecture for Dave's p
 
 - `src/pipeline`: pure logic. `generate.ts` makes the messy files, `bronze.ts`, `silver.ts` and `gold.ts` do the work, `run.ts` keeps the result of each step, `guide.ts` holds the texts and SQL.
 - `src/world`: the 3D scene. `coins.ts` decides where each record lies after a step, `world.ts` draws it.
+- `src/daylight.ts`: the height of the sun from the clock, with the length of day of the season on the screen. The same as in the personal page. Add `?time=21:30` to see a time of day.
+- `src/world/lighting.ts`: colours of day, dusk and night. By day they are exactly those of the theme. `lanterns.ts`: lights that only show in the dark. `lamps.ts` bakes their light into the shapes once, which is much cheaper than real lights. Every `glow` part of a `Model` is a lamp.
 - `src/ui`: the scroll, the ledger with its tables, the journey of one record, and the conclusions.
 - `src/app.ts` connects everything. `src/season.ts` picks the season and reads numbers from the address.
 
 ## Rules for this project
 
-- Season months, fonts and palettes match the personal page (`Blondestan/Blondestan.github.io`). Change both together.
+- Season months, daylight, night colours, fonts and palettes match the personal page (`Blondestan/Blondestan.github.io`). Change both together.
 - Money is whole cents. Never add up decimals.
 - The pipeline must recover exactly the payments that were not damaged beyond repair. `pipeline.test.ts` checks this on 225 batches. New mess needs a repair or a reason.
 - The SQL in `guide.ts` is DuckDB. Run it in DuckDB after changing it.

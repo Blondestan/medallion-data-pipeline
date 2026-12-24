@@ -18,7 +18,7 @@ export class Scroll {
 
   constructor(
     words: Words,
-    { season, automatic, isAutomatic }: Setting,
+    { season, automatic, isAutomatic, time }: Setting,
     private readonly calm: boolean,
     private readonly onClose: (choice: Choice) => void,
   ) {
@@ -28,6 +28,10 @@ export class Scroll {
     begin.addEventListener('click', () => this.close());
     find('.seasons a[data-to="auto"]', HTMLAnchorElement).textContent = `Auto (${automatic})`;
     find(`.seasons a[data-to="${isAutomatic ? 'auto' : season}"]`, HTMLAnchorElement).setAttribute('aria-current', 'page');
+
+    if (time) {
+      for (const link of document.querySelectorAll<HTMLAnchorElement>('.seasons a')) link.search += `&time=${time}`;
+    }
 
     this.dialog.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && event.target instanceof HTMLInputElement) this.close();

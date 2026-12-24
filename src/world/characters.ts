@@ -1,4 +1,4 @@
-import { Group } from 'three';
+import { Group, PointLight } from 'three';
 import type { Season } from '../season';
 import { Model } from './model';
 
@@ -23,6 +23,9 @@ export interface Motion {
 /** Dave, after the profile picture: brown curls, dark glasses, a short beard and a charcoal hoodie. */
 export class Player {
   readonly root = new Group();
+  /** The light Dave carries in the dark. */
+  readonly torch = new PointLight('#ffd9a8', 0, 9, 1.6);
+  private readonly lamp: Group;
   private readonly body = new Group();
   /** Everything above the hip, so that leaning forward never tips the legs and skis. */
   private readonly upper = new Group();
@@ -45,6 +48,9 @@ export class Player {
       this.arms.push(attach(chest, arm(onSkis), side * 0.37, 1.12));
     }
     this.root.add(this.body);
+    this.lamp = this.hangLamp(season, chest);
+    this.lamp.add(this.torch);
+    this.lamp.visible = false;
     this.aboard = season === 'summer' ? 1 : 0;
     if (this.aboard) {
       this.root.add(rowingBoat().build());
@@ -72,6 +78,29 @@ export class Player {
     this.body.position.set(0, 0.12 * this.aboard + bounce, -0.1 * this.aboard);
     this.root.rotation.z = Math.sin(time * 1.7) * 0.05 * this.aboard;
     this.root.position.y = Math.sin(time * 2.1) * 0.05 * this.aboard + Math.abs(Math.sin(time * 8)) * 0.4 * cheer;
+  }
+
+  /** Turns the lamp up from 0 to 1. */
+  light(power: number): void {
+    this.lamp.visible = power > 0;
+    this.torch.intensity = 4.5 * power;
+  }
+
+  /** On the bow, on the head because both hands hold a pole, or in the hand. */
+  private hangLamp(season: Season, chest: Group): Group {
+    if (season === 'winter') {
+      this.torch.position.set(0, 0.2, 0.6);
+      return attach(chest, new Model().box([0.17, 0.13, 0.05], FRAME, { at: [0, 0, 0.36] }).ball(0.07, '#fff1c4', { at: [0, 0, 0.41], glow: true }, 0), 0, 1.85);
+    }
+    this.torch.position.set(0, 0.7, 0.5);
+    const lantern = new Model()
+      .box([0.17, 0.04, 0.17], FRAME, { at: [0, -0.15, 0] })
+      .ball(0.1, '#ffd27a', { at: [0, -0.05, 0], glow: true }, 0)
+      .tube(0, 0.14, 0.1, FRAME, { at: [0, 0.08, 0] }, 4);
+    if (season !== 'summer') return attach(this.arms[1] ?? chest, lantern, 0, -0.68);
+    const onBow = attach(this.root, lantern.box([0.05, 0.5, 0.05], FRAME, { at: [0, -0.4, 0] }), 0, 0.85);
+    onBow.position.z = 0.78;
+    return onBow;
   }
 
   private swing([left, right]: Group[], leftAngle: number, rightAngle: number): void {

@@ -34,6 +34,14 @@
   --rod: #1f5a41;
 }
 
+/* The colour around the landscape gets dark with it. The ledger and the scroll keep their paper. */
+:root[data-light='twilight'] {
+  --ground: #5c5a72;
+}
+:root[data-light='night'] {
+  --ground: #232f58;
+}
+
 *,
 *::before,
 *::after {

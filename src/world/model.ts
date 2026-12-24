@@ -18,6 +18,7 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Lamp } from './lamps';
 
 type Triple = readonly [number, number, number];
 
@@ -25,11 +26,30 @@ export interface Placement {
   at?: Triple;
   turn?: Triple;
   size?: number | Triple;
-  /** Glowing parts ignore the light, like a lit window. */
+  /** Glowing parts ignore the light, like a lit window. In the dark they are lamps. */
   glow?: boolean;
 }
 
-const solidMaterial = new MeshLambertMaterial({ vertexColors: true });
+/** How strongly things show the light of lamps that `bakeLamps` stored in them. */
+export const lampPower = { value: 0 };
+
+/** Teaches a material to show the light in the `lamp` attribute of a shape. */
+export function showLamps(material: MeshLambertMaterial): MeshLambertMaterial {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uLamps = lampPower;
+    shader.vertexShader = `attribute vec3 lamp;\nvarying vec3 vLamp;\n${shader.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvLamp = lamp;',
+    );
+    shader.fragmentShader = `uniform float uLamps;\nvarying vec3 vLamp;\n${shader.fragmentShader}`.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLamp * uLamps * diffuseColor.rgb;',
+    );
+  };
+  return material;
+}
+
+export const solidMaterial = showLamps(new MeshLambertMaterial({ vertexColors: true }));
 const glowMaterial = new MeshBasicMaterial({ vertexColors: true });
 
 function toMatrix({ at = [0, 0, 0], turn = [0, 0, 0], size = 1 }: Placement): Matrix4 {
@@ -44,6 +64,9 @@ function toMatrix({ at = [0, 0, 0], turn = [0, 0, 0], size = 1 }: Placement): Ma
 export class Model {
   private readonly solid: BufferGeometry[] = [];
   private readonly glowing: BufferGeometry[] = [];
+  private readonly ownLamps: Lamp[] = [];
+  /** Where the glowing parts are. Each group holds lamps that stand together. */
+  readonly lampGroups: Lamp[][] = [this.ownLamps];
 
   box(size: Triple, color: ColorRepresentation, placement: Placement = {}): this {
     return this.add(new BoxGeometry(...size), color, placement);
@@ -69,6 +92,7 @@ export class Model {
     const matrix = toMatrix(placement);
     this.solid.push(...other.solid.map((part) => part.clone().applyMatrix4(matrix)));
     this.glowing.push(...other.glowing.map((part) => part.clone().applyMatrix4(matrix)));
+    this.lampGroups.push(other.lampGroups.flat().map((lamp) => ({ ...lamp, at: lamp.at.clone().applyMatrix4(matrix) })));
     return this;
   }
 
@@ -99,6 +123,11 @@ export class Model {
     geometry.setAttribute('color', new BufferAttribute(colors, 3));
 
     (placement.glow ? this.glowing : this.solid).push(geometry);
+    if (placement.glow) {
+      geometry.computeBoundingSphere();
+      const { center, radius } = geometry.boundingSphere ?? { center: new Vector3(), radius: 0 };
+      this.ownLamps.push({ at: center.clone(), color: new Color(color), reach: 2 + radius * 4 });
+    }
     return this;
   }
 }

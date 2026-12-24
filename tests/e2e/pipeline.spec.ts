@@ -158,6 +158,53 @@ for (const { timezoneId, season } of [
   });
 }
 
+/** Runs in a page: the average brightness of a PNG picture, from 0 to 255. */
+async function averageBrightness(picture: string): Promise<number> {
+  const bytes = Uint8Array.from(atob(picture), (letter) => letter.charCodeAt(0));
+  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+  const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+  if (!canvas) return Number.NaN;
+  canvas.drawImage(image, 0, 0);
+  const { data } = canvas.getImageData(0, 0, image.width, image.height);
+  return data.reduce((sum, value, index) => (index % 4 === 3 ? sum : sum + value), 0) / (data.length * 0.75);
+}
+
+for (const season of SEASONS) {
+  test(`the night in ${season} is darker than the day, and draws without errors`, async ({ page, context }) => {
+    const problems = watchForProblems(page);
+    const reader = await context.newPage();
+    const brightness: number[] = [];
+    for (const time of ['12:00', '23:59']) {
+      await page.goto(`/?season=${season}&batch=7&layout=0&time=${time}`);
+      await goOutside(page);
+      const picture = (await page.locator('#world').screenshot()).toString('base64');
+      brightness.push(await reader.evaluate(averageBrightness, picture));
+    }
+    const [day = 0, night = 0] = brightness;
+    expect(night).toBeLessThan(day * 0.75);
+    expect(night).toBeGreaterThan(20);
+    expect(problems).toEqual([]);
+  });
+}
+
+test('the light follows the clock while the page is open', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 24, 12) });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-light', 'day');
+  await page.clock.fastForward('08:00:00');
+  await expect(page.locator('html')).toHaveAttribute('data-light', 'night');
+});
+
+test('a chosen time stays with another season, and a wrong one is ignored', async ({ page }) => {
+  await page.goto('/?season=winter&time=23:00');
+  await page.getByRole('link', { name: 'Summer' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-season', 'summer');
+  await expect(page.locator('html')).toHaveAttribute('data-light', 'night');
+  await page.clock.setFixedTime(new Date(2026, 5, 24, 12));
+  await page.goto('/?time=99:99');
+  await expect(page.locator('html')).toHaveAttribute('data-light', 'day');
+});
+
 test('nothing flashes light blue when it is tapped', async ({ page }) => {
   await page.goto('/?batch=7');
   const colors = await page

@@ -7,7 +7,7 @@ Watch messy finance data become clean answers. A bank, a card terminal and an of
 - **Silver:** split, typed, standardised, checked, deduplicated and converted to euros.
 - **Gold:** a star schema, monthly totals and conclusions with charts.
 
-Click any record to follow its journey. Every step also shows the same work in SQL. The landscape follows the season, and the page still works when 3D is unavailable.
+Click any record to follow its journey. Every step also shows the same work in SQL. The landscape follows the season and the time of day, with lights in the dark, and the page still works when 3D is unavailable.
 
 All data is made up in your browser. Nothing is sent or stored.
 
@@ -25,6 +25,7 @@ npm run dev
 | Option | Values | Without it |
 | --- | --- | --- |
 | `season` | `spring`, `summer`, `autumn`, `winter`, `auto` | `auto`, which follows the month and the hemisphere of the device's time zone |
+| `time` | `00:00` to `23:59` | The visitor's own clock |
 | `batch` | `0` to `999999` | Random data on each visit |
 | `layout` | `0`, `1`, `2` | Random scenery on each visit |
 
