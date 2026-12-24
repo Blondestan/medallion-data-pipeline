@@ -3,6 +3,7 @@ import type { MonthResult } from '../pipeline/gold';
 import { euros } from '../pipeline/money';
 import type { Run } from '../pipeline/run';
 import { make } from './dom';
+import { count, leftOver } from './wording';
 
 const READOUT = 'Point at a month to see its numbers.';
 
@@ -26,7 +27,7 @@ function showMonths(months: readonly MonthResult[]): HTMLElement {
   const top = niceTop(Math.max(...months.flatMap(({ money_in, money_out }) => [money_in, money_out])));
   const readout = make('p', { className: 'readout' }, READOUT);
   const columns = months.map((item) => {
-    const numbers = `${monthName(item.month)}: ${euros(item.money_in)} in, ${euros(item.money_out)} out, ${euros(item.result)} left.`;
+    const numbers = `${monthName(item.month)}: ${euros(item.money_in)} in, ${euros(item.money_out)} out, ${leftOver(item.result)}.`;
     const column = make(
       'button',
       { className: 'month', label: numbers },
@@ -74,7 +75,7 @@ export function showConclusions(run: Run): HTMLElement[] {
     { className: 'findings' },
     finding(
       result >= 0 ? `${euros(result)} is left after ${months.length} months` : `${euros(-result)} more went out than came in`,
-      `${euros(moneyIn)} came in and ${euros(moneyOut)} went out. ${monthName(best.month)} was the best month with ${euros(best.result)}, and ${monthName(weakest.month)} the weakest with ${euros(weakest.result)}.`,
+      `${euros(moneyIn)} came in and ${euros(moneyOut)} went out. ${monthName(best.month)} was the best month with ${leftOver(best.result)}, and ${monthName(weakest.month)} the weakest with ${leftOver(weakest.result)}.`,
     ),
     finding(`The biggest cost is ${biggest.category.toLowerCase()}`, `It adds up to ${euros(biggest.cost)}, which is ${Math.round((biggest.cost / moneyOut) * 100)}% of all spending.`),
     odd
@@ -85,11 +86,14 @@ export function showConclusions(run: Run): HTMLElement[] {
       : finding('No bill stands out', 'No category had a month at twice its usual cost.'),
     finding(
       'Without the silver layer, all of this would be wrong',
-      `Adding up the amounts as they arrived gives ${euros(naive)}, because it mixes cents, currencies, decimal commas and ${copies} double payments.`,
+      `Adding up the amounts as they arrived gives ${euros(naive)}, because it mixes cents, currencies, decimal commas and ${count(copies, 'double payment', 'double payments')}.`,
     ),
   );
   if (aside > 0) {
-    list.append(finding(`${aside} payments are missing here`, 'They were set aside in silver. The totals change once someone repairs them at the source.'));
+    list.append(finding(
+        `${count(aside, 'payment is', 'payments are')} missing here`,
+        `Silver set ${aside === 1 ? 'it' : 'them'} aside. The totals change once someone repairs the source.`,
+      ));
   }
   return [make('div', { className: 'conclusions' }, list, make('div', { className: 'charts' }, showMonths(months), showCosts(run)))];
 }
